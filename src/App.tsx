@@ -1,49 +1,50 @@
-import { Board } from "@/components/Board";
-import { Controls } from "@/components/Controls";
+import { Plus } from "lucide-react";
+import { BoardCard, SingleBoard } from "@/components/Board";
+import { WindowPicker } from "@/components/Controls";
 import { Header } from "@/components/Header";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useBoard } from "@/data/useBoard";
-import type { ReactNode } from "react";
-
-function Empty({ children }: { children: ReactNode }) {
-  return (
-    <div className="rounded-[20px] border-[1.5px] border-dashed border-border px-5 py-10 text-center font-extrabold text-muted-foreground">
-      {children}
-    </div>
-  );
-}
+import { getRace } from "@/data/board";
+import { useRace } from "@/data/useBoard";
+import { MAX_PLAYERS } from "@/url";
 
 export function App() {
-  const snap = useBoard();
+  const snap = useRace();
   const { selection } = snap;
-  const skill = snap.skills.find((s) => s.id === snap.skillId)?.name ?? null;
-  const missing = snap.chips.filter((c) => c.lookup === "missing").map((c) => c.name);
+  const full = snap.players >= MAX_PLAYERS;
+  const several = snap.boards.length > 1;
 
   return (
     <TooltipProvider>
       <Header info={snap.info} windowMin={selection.windowMin} />
-      <main className="mx-auto flex max-w-[1100px] flex-col gap-4 px-4 pt-5 pb-7 sm:px-7 sm:pt-7">
-        <Controls skills={snap.skills} skill={selection.skill} chips={snap.chips} windowMin={selection.windowMin} />
-        {missing.length ? (
-          <p className="-mt-1 px-1 text-[13px] font-extrabold text-bad">No player named {missing.join(", ")}.</p>
-        ) : null}
+      <main className="mx-auto flex max-w-[1240px] flex-col gap-4 px-4 pt-5 pb-7 sm:px-7 sm:pt-7">
+        <WindowPicker value={selection.windowMin} className="sm:hidden" />
         {snap.info.status === "offline" ? (
           <p className="-mt-1 px-1 text-[13px] font-extrabold text-bad">The relays aren't answering. Trying again…</p>
         ) : null}
 
-        {!snap.chips.length ? (
-          <Empty>Add players by their character names to race them.</Empty>
-        ) : skill === null ? (
-          <Empty>{snap.skills.length ? "Pick a skill to rank the players by." : "Loading the skills…"}</Empty>
-        ) : snap.rows.length || snap.waiting ? (
-          <Board rows={snap.rows} skill={skill} windowMin={selection.windowMin} waiting={snap.waiting} />
+        {several ? (
+          <div className="boards">
+            {snap.boards.map((b, i) => (
+              <BoardCard key={b.id} index={i} view={b} skills={snap.skills} full={full} windowMin={selection.windowMin} />
+            ))}
+          </div>
         ) : (
-          <Empty>No player to show.</Empty>
+          <SingleBoard view={snap.boards[0]} skills={snap.skills} full={full} windowMin={selection.windowMin} />
         )}
 
+        <button
+          type="button"
+          onClick={() => getRace().addBoard()}
+          className="flex h-14 items-center justify-center gap-2 rounded-[20px] border-[1.5px] border-dashed border-border font-extrabold text-muted-foreground transition-colors hover:border-faint hover:text-foreground"
+        >
+          <Plus className="size-4" strokeWidth={2.6} />
+          Add a board
+        </button>
+
         <p className="px-1 text-[12.5px] font-bold text-faint">
-          Behind: XP to the player above. XP/h: what each gained in the last {selection.windowMin} minutes while this page
-          was open (* while it has been open less than that).
+          Behind: what each trails the player above by, in XP (in levels on a Total level board). XP/h: what each gained in
+          the last {selection.windowMin} minutes while this page was open (* while it has been open less than that). Totals
+          count every skill but Hexite Gathering, as bitjita's leaderboard does.
         </p>
 
         <footer className="mt-2 flex flex-col gap-1 border-t-[1.5px] border-border pt-[18px] text-xs font-bold text-faint sm:flex-row sm:justify-between sm:gap-5">

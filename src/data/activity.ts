@@ -58,9 +58,47 @@ export interface ActivityText {
   /** The bold first part: a verb, a skill or a state. */
   label: string;
   detail: string;
-  /** The skill it trains, shown when it is not the one ranked. */
-  note: string | null;
   quiet: boolean;
+}
+
+/** Where the skill an action trains is read; undefined while not known yet. */
+export interface SkillSources {
+  craftSkill(recipeId: number): number | null | undefined;
+  extractionSkill(recipeId: number): number | null | undefined;
+  targetSkill(target: string): number | null | undefined;
+  construction: number | null;
+}
+
+/** The skill an activity gives XP to, or null when none or not known yet. */
+export function activitySkill(a: Activity, s: SkillSources): number | null {
+  switch (a.kind) {
+    case "craft":
+      return s.craftSkill(a.recipeId) ?? null;
+    case "extract":
+      return s.extractionSkill(a.recipeId) ?? null;
+    case "attack":
+      return s.targetSkill(a.target) ?? null;
+    case "build":
+    case "terraform":
+      return s.construction;
+    case "idle":
+      return null;
+  }
+}
+
+/**
+ * What a board's Now column says: a skill board shows only the work of its own skill, and other work as the skill's
+ * name alone, muted; a Total board shows any work.
+ */
+export function nowText(
+  text: ActivityText,
+  skillId: number | null,
+  board: { total: boolean; skillId: number | null },
+  skillName: (id: number) => string | undefined,
+): ActivityText {
+  if (board.total || skillId === null || skillId === board.skillId) return text;
+  const name = skillName(skillId);
+  return name ? { label: name, detail: "", quiet: true } : text;
 }
 
 /** "Harvest Ornate Animal Output" as "Harvest" and "Ornate Animal Output". */

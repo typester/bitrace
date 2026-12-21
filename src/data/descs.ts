@@ -47,9 +47,11 @@ export interface Extraction {
 export interface Enemy {
   name: string;
   huntable: boolean;
+  /** The skill its damage trains. */
+  skillId: number | null;
 }
 
-const STORE_KEY = "descs:v1";
+const STORE_KEY = "descs:v2";
 const KEEP_MS = 7 * 86_400_000;
 const RETRY_MISS_MS = 3_600_000;
 
@@ -119,6 +121,7 @@ export class Descs {
 
   private load() {
     try {
+      localStorage.removeItem("descs:v1");
       const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? "null");
       if (!saved || Date.now() - saved.at > KEEP_MS) return;
       this.savedAt = saved.at;
@@ -224,7 +227,11 @@ export class Descs {
       this.skills.set(Number(r.id), { id: Number(r.id), name });
     }
     for (const r of rows.get("enemy_desc") ?? []) {
-      this.enemies.set(Number(r.enemy_type), { name: String(r.name), huntable: Boolean(r.huntable) });
+      this.enemies.set(Number(r.enemy_type), {
+        name: String(r.name),
+        huntable: Boolean(r.huntable),
+        skillId: ((r.experience_per_damage_dealt as Xp[]) ?? [])[0]?.skill_id ?? null,
+      });
     }
 
     const names: string[] = [];

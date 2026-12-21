@@ -1,7 +1,8 @@
 # BitRace
 
-A live skill race for BitCraft Online: pick a skill and a few players, and watch their levels, XP, the gap to the
-player above and the XP each is gaining an hour, with what each is doing now.
+A live skill race for BitCraft Online: pick a skill, Total XP or Total level and a few players, and watch their
+levels, XP, the gap to the player above and the XP each is gaining an hour, with what each is doing now. Several
+boards fit side by side.
 
 Open it at https://bitrace.pages.dev.
 
@@ -9,12 +10,15 @@ Not affiliated with or endorsed by Clockwork Labs.
 
 ## Use it
 
-- Pick a skill, then add players by their character names. The selection is kept in the address, so a link or a
-  bookmark opens the same race; without one, the page opens on your last selection.
+- Pick a skill, then add players by their character names. **Add a board** for another skill or other players; up
+  to 30 different players in all. The boards are kept in the address, so a link or a bookmark opens the same race;
+  without one, the page opens on your last boards.
+- **Total XP** and **Total level** count every skill but Hexite Gathering, as bitjita's leaderboard does.
 - **XP/h** is what each player gained in the last 5, 10 or 30 minutes while the page was open, as an hourly rate.
   Until the page has been open that long, it is counted over the time so far and marked with `*`.
-- **Behind** is the XP to the player above. **Now** is the player's current action: a craft, gathering, hunting or
-  combat with its target, or Idle and Offline.
+- **Behind** is the XP to the player above (levels on a Total level board). **Now** is the player's current action:
+  a craft, gathering, hunting or combat with its target, or Idle and Offline. On a skill's board, work for another
+  skill shows as that skill's name only.
 
 ## How it works
 

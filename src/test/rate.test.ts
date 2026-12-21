@@ -48,4 +48,13 @@ describe("XP an hour", () => {
     t.observe(stacks(10_000), at(10), false);
     expect(t.rate(HUNT, 10 * MIN, at(10))).toEqual({ perHour: 30_000, measuring: true });
   });
+
+  it("adds the gains of several skills for a Total board", () => {
+    const t = new XpTracker();
+    const two = (h: number, f: number) => new Map([[HUNT, h], [2, f]]);
+    t.observe(two(0, 0), at(0), true);
+    for (let m = 1; m <= 10; m++) t.observe(two(m * 500, m * 100), at(m), false);
+    expect(t.rateOf([HUNT, 2], 10 * MIN, at(10))).toEqual({ perHour: 36_000, measuring: false });
+    expect(t.rateOf([2], 10 * MIN, at(10)).perHour).toBe(6_000);
+  });
 });

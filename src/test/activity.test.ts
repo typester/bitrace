@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionRowOf, currentActivity, RECENT_MS, splitVerb } from "@/data/activity";
+import { actionRowOf, activitySkill, currentActivity, nowText, RECENT_MS, splitVerb, type SkillSources } from "@/data/activity";
 import { craftName, type Craft } from "@/data/descs";
 
 const NOW = 1_797_858_100_000;
@@ -44,5 +44,40 @@ describe("what a player is doing", () => {
     expect(craftName({ ...harvest, out: { kind: "Cargo", id: 99 } }, things)).toBeNull();
     expect(splitVerb("Harvest Ornate Animal Output")).toEqual({ label: "Harvest", detail: "Ornate Animal Output" });
     expect(splitVerb("Idle")).toEqual({ label: "Idle", detail: "" });
+  });
+});
+
+describe("the skill an activity trains, and what a board shows of it", () => {
+  // Skill ids: 8 Leatherworking, 9 Hunting, 2 Forestry, 15 Construction.
+  const sources: SkillSources = {
+    craftSkill: (id) => ({ 411871375: 9, 1877939003: 8 })[id],
+    extractionSkill: (id) => ({ 7: 2 })[id],
+    targetSkill: (t) => (t === TARGET ? 9 : undefined),
+    construction: 15,
+  };
+  const names = new Map([[8, "Leatherworking"], [9, "Hunting"], [2, "Forestry"], [15, "Construction"]]);
+  const name = (id: number) => names.get(id);
+
+  it("reads a craft's, a gathering's, an attack's and building's skill", () => {
+    expect(activitySkill({ kind: "craft", recipeId: 411871375 }, sources)).toBe(9);
+    expect(activitySkill({ kind: "craft", recipeId: 1877939003 }, sources)).toBe(8);
+    expect(activitySkill({ kind: "extract", recipeId: 7 }, sources)).toBe(2);
+    expect(activitySkill({ kind: "attack", target: TARGET }, sources)).toBe(9);
+    expect(activitySkill({ kind: "build" }, sources)).toBe(15);
+    expect(activitySkill({ kind: "terraform" }, sources)).toBe(15);
+    expect(activitySkill({ kind: "idle" }, sources)).toBeNull();
+    expect(activitySkill({ kind: "craft", recipeId: 5 }, sources)).toBeNull();
+  });
+
+  it("shows a skill board its own work and other work as the skill's name, muted; a Total board everything", () => {
+    const clean = { label: "Clean", detail: "Ornate Raw Pelt into Ornate Cleaned Pelt", quiet: false };
+    const hunt = { label: "Hunting", detail: "Distracted Jungle Terrorbird", quiet: false };
+    const hunting = { total: false, skillId: 9 };
+    expect(nowText(clean, 8, hunting, name)).toEqual({ label: "Leatherworking", detail: "", quiet: true });
+    expect(nowText(hunt, 9, hunting, name)).toBe(hunt);
+    expect(nowText(clean, 8, { total: true, skillId: null }, name)).toBe(clean);
+    const idle = { label: "Idle", detail: "", quiet: true };
+    expect(nowText(idle, null, hunting, name)).toBe(idle);
+    expect(nowText(clean, 99, hunting, name)).toBe(clean);
   });
 });

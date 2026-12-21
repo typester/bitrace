@@ -57,6 +57,11 @@ export class XpTracker {
   }
 
   rate(skill: number, windowMs: number, now: number): Rate {
+    return this.rateOf([skill], windowMs, now);
+  }
+
+  /** What the given skills gained together. */
+  rateOf(skills: number[], windowMs: number, now: number): Rate {
     if (this.since === null) return { perHour: null, measuring: true };
     const measured = now - this.since;
     const span = Math.min(windowMs, measured);
@@ -64,7 +69,7 @@ export class XpTracker {
     if (span < MIN_SPAN_MS) return { perHour: null, measuring };
     const from = now - windowMs;
     let sum = 0;
-    for (const [at, gain] of this.gains.get(skill) ?? []) if (at > from) sum += gain;
+    for (const skill of skills) for (const [at, gain] of this.gains.get(skill) ?? []) if (at > from) sum += gain;
     return { perHour: (sum * 3_600_000) / span, measuring };
   }
 

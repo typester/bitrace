@@ -1,18 +1,41 @@
-// The race: the players picked, each followed live in the region their character is in. idc-global tells the region
-// (user_region_state by account identity); a feed for each region module holds those players' skills, actions and
-// sign-in. Rows are ranked by the chosen skill's XP; XP an hour comes from what each gained while the page was open.
+// The race: boards side by side, each ranking its players by a skill, Total XP or Total level. Every player is followed
+// once however many boards hold them, live in the region their character is in: idc-global tells the region
+// (user_region_state by account identity), and a feed for each region module holds those players' skills, actions and
+// sign-in. XP an hour comes from what each gained while the page was open.
 
 import { levelOf, xpForLevel } from "@/levels";
 import { Feed, type FeedEvent, type FeedInfo } from "@/relay/feed";
 import { query } from "@/relay/oneshot";
 import { RELAYS } from "@/relay/relays";
 import { shapesFor, type Row, type Shape } from "@/relay/schema";
-import { getSettings, updateSettings } from "@/settings";
-import { cleanPlayers, MAX_PLAYERS, parseSearch, searchOf, type Selection } from "@/url";
-import { actionRowOf, currentActivity, splitVerb, type ActionRow, type Activity, type ActivityText } from "./activity";
+import { savedSelection, updateSettings } from "@/settings";
+import {
+  addBoard,
+  addPlayerTo,
+  allPlayers,
+  parseSearch,
+  removeBoard,
+  removePlayerFrom,
+  searchOf,
+  setBoardSkill,
+  TOTAL_LEVEL,
+  TOTAL_XP,
+  type Selection,
+} from "@/url";
+import {
+  activitySkill,
+  actionRowOf,
+  currentActivity,
+  nowText,
+  splitVerb,
+  type ActionRow,
+  type Activity,
+  type ActivityText,
+} from "./activity";
 import { craftName, Descs, GLOBAL_MODULE, type Skill } from "./descs";
 import { lookUp, type FoundPlayer } from "./player";
 import { XpTracker, type WindowMinutes } from "./rate";
+import { countedSkills, totalLevel, totalXp } from "./totals";
 
 const REGION_TABLES = ["experience_state", "player_action_state", "signed_in_player_state", "enemy_state"];
 const TICK_MS = 1000;
@@ -39,27 +62,45 @@ export interface PlayerChip {
   lookup: Lookup;
 }
 
+export type BoardKind = "skill" | "total-xp" | "total-level";
+
 export interface BoardRow {
   key: string;
   name: string;
   online: boolean | null;
+  /** The skill's level, or the total level on a Total board. */
   level: number;
-  pct: number;
+  /** How far into the level, on a skill board. */
+  pct: number | null;
+  /** The skill's XP, or the total XP on a Total board. */
   xp: number;
+  /** To the player above: XP, or levels on a Total level board. */
   behind: number | null;
   perHour: number | null;
   measuring: boolean;
   activity: ActivityText | null;
 }
 
-export interface Snapshot {
-  selection: Selection;
-  skills: Skill[];
-  skillId: number | null;
+export interface BoardView {
+  id: number;
+  /** As picked: a skill's name, TOTAL_XP or TOTAL_LEVEL. */
+  skill: string | null;
+  /** null until a skill is picked and known. */
+  kind: BoardKind | null;
+  title: string | null;
   chips: PlayerChip[];
   rows: BoardRow[];
   /** Players found whose skills have not come yet. */
   waiting: number;
+  missing: string[];
+}
+
+export interface Snapshot {
+  selection: Selection;
+  skills: Skill[];
+  boards: BoardView[];
+  /** Different players on the page. */
+  players: number;
   info: FeedInfo;
 }
 
@@ -74,14 +115,16 @@ export function combinedInfo(infos: FeedInfo[]): FeedInfo {
 
 export interface Ranked {
   key: string;
-  xp: number;
   name: string;
+  xp: number;
+  level: number;
 }
 
-/** Highest XP first, ties by name; each with the XP to the one above. */
-export function rank<T extends Ranked>(rows: T[]): (T & { behind: number | null })[] {
-  const sorted = [...rows].sort((a, b) => b.xp - a.xp || a.name.localeCompare(b.name));
-  return sorted.map((r, i) => ({ ...r, behind: i === 0 ? null : sorted[i - 1].xp - r.xp }));
+/** Highest first (by XP, or by level then XP), ties by name; each with what it trails the one above by. */
+export function rank<T extends Ranked>(rows: T[], by: "xp" | "level" = "xp"): (T & { behind: number | null })[] {
+  const score = (r: T) => (by === "level" ? r.level : r.xp);
+  const sorted = [...rows].sort((a, b) => score(b) - score(a) || b.xp - a.xp || a.name.localeCompare(b.name));
+  return sorted.map((r, i) => ({ ...r, behind: i === 0 ? null : score(sorted[i - 1]) - score(r) }));
 }
 
 /** How far into its level an XP total is, 0 to 1, by the game's curve. */
@@ -90,6 +133,14 @@ export function levelProgress(xp: number): { level: number; pct: number } {
   const lo = xpForLevel(level);
   const hi = xpForLevel(level + 1);
   return { level, pct: hi > lo ? Math.min(1, Math.max(0, (xp - lo) / (hi - lo))) : 1 };
+}
+
+/** What a board ranks by, from what was picked. */
+export function boardKind(skill: string | null, skills: Skill[]): { kind: BoardKind | null; skillId: number | null; title: string | null } {
+  if (skill === TOTAL_XP) return { kind: "total-xp", skillId: null, title: "Total XP" };
+  if (skill === TOTAL_LEVEL) return { kind: "total-level", skillId: null, title: "Total level" };
+  const found = skills.find((s) => s.name.toLowerCase() === skill?.toLowerCase());
+  return found ? { kind: "skill", skillId: found.id, title: found.name } : { kind: null, skillId: null, title: null };
 }
 
 const sameIdentity = (a: string, b: string) => a.toLowerCase().replace(/^0x/, "") === b.toLowerCase().replace(/^0x/, "");
@@ -106,9 +157,16 @@ function rowsFor(tables: Map<string, Map<string, Row>>, table: string, entityId:
   return [...(tables.get(table)?.values() ?? [])].filter((r) => String(r.entity_id) === entityId);
 }
 
-export class Board {
+interface Doing {
+  text: ActivityText;
+  skillId: number | null;
+}
+
+export class Race {
   private selection: Selection;
-  private entries: Entry[] = [];
+  private boardIds: number[];
+  private nextBoardId = 1;
+  private entries = new Map<string, Entry>();
   private descs: Descs;
   private globalFeed: Feed | null = null;
   private feeds = new Map<string, Feed>();
@@ -121,15 +179,11 @@ export class Board {
   private rebuildTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    const s = getSettings();
-    this.selection = parseSearch(location.search) ?? {
-      skill: s.skill,
-      players: cleanPlayers(s.players ?? []),
-      windowMin: s.windowMin,
-    };
+    this.selection = parseSearch(location.search) ?? savedSelection();
+    this.boardIds = this.selection.boards.map(() => this.nextBoardId++);
     this.descs = new Descs(() => this.schedule());
     this.persist();
-    for (const name of this.selection.players) this.addEntry(name);
+    this.syncEntries();
     this.snap = this.build(Date.now());
     setInterval(() => this.tick(), TICK_MS);
   }
@@ -141,43 +195,66 @@ export class Board {
 
   getSnapshot = () => this.snap;
 
-  setSkill(name: string) {
-    this.selection = { ...this.selection, skill: name };
-    this.persist();
-    this.schedule();
-  }
-
   setWindow(windowMin: WindowMinutes) {
-    this.selection = { ...this.selection, windowMin };
-    this.persist();
-    this.schedule();
+    this.update({ ...this.selection, windowMin });
   }
 
-  /** Adds a player by name; false when the name is not a name, already in, or the race is full. */
-  addPlayer(raw: string): boolean {
-    const [name] = cleanPlayers([raw]);
-    if (!name || this.entries.some((e) => e.key === name.toLowerCase()) || this.entries.length >= MAX_PLAYERS) return false;
-    this.selection = { ...this.selection, players: [...this.selection.players, name] };
-    this.persist();
-    this.addEntry(name);
-    this.schedule();
+  setSkill(index: number, name: string) {
+    this.update(setBoardSkill(this.selection, index, name));
+  }
+
+  addBoard() {
+    this.boardIds.push(this.nextBoardId++);
+    this.update(addBoard(this.selection));
+  }
+
+  removeBoard(index: number) {
+    this.boardIds.splice(index, 1);
+    if (!this.boardIds.length) this.boardIds.push(this.nextBoardId++);
+    this.update(removeBoard(this.selection, index));
+  }
+
+  /** Adds a player to a board; false when the name is not a name, already there, or one too many for the page. */
+  addPlayer(index: number, raw: string): boolean {
+    const next = addPlayerTo(this.selection, index, raw);
+    if (!next) return false;
+    this.update(next);
     return true;
   }
 
-  removePlayer(key: string) {
-    this.entries = this.entries.filter((e) => e.key !== key);
-    this.selection = { ...this.selection, players: this.selection.players.filter((p) => p.toLowerCase() !== key) };
+  removePlayer(index: number, key: string) {
+    this.update(removePlayerFrom(this.selection, index, key));
+  }
+
+  private update(selection: Selection) {
+    this.selection = selection;
     this.persist();
-    this.syncGlobal();
-    this.syncRegions();
+    this.syncEntries();
     this.schedule();
   }
 
   private persist() {
-    const { skill, players, windowMin } = this.selection;
-    updateSettings({ skill, players, windowMin });
+    const { boards, windowMin } = this.selection;
+    updateSettings({ boards, windowMin, skill: undefined, players: undefined });
     const url = `${location.pathname}${searchOf(this.selection)}${location.hash}`;
     if (url !== `${location.pathname}${location.search}${location.hash}`) history.replaceState(null, "", url);
+  }
+
+  /** One entry for each different player on the boards. */
+  private syncEntries() {
+    const wanted = allPlayers(this.selection.boards);
+    const keys = new Set(wanted.map((n) => n.toLowerCase()));
+    let removed = false;
+    for (const key of [...this.entries.keys()]) {
+      if (keys.has(key)) continue;
+      this.entries.delete(key);
+      removed = true;
+    }
+    for (const name of wanted) if (!this.entries.has(name.toLowerCase())) this.addEntry(name);
+    if (removed) {
+      this.syncGlobal();
+      this.syncRegions();
+    }
   }
 
   private addEntry(name: string) {
@@ -192,33 +269,37 @@ export class Board {
       online: null,
       tracker: new XpTracker(),
     };
-    this.entries.push(entry);
+    this.entries.set(entry.key, entry);
     this.lookUp(entry);
+  }
+
+  private isCurrent(entry: Entry) {
+    return this.entries.get(entry.key) === entry;
   }
 
   private lookUp(entry: Entry) {
     entry.lookup = "looking";
     lookUp(entry.input).then(
       (found) => {
-        if (!this.entries.includes(entry)) return;
+        if (!this.isCurrent(entry)) return;
         entry.found = found;
         entry.lookup = found ? "found" : "missing";
         if (found) this.syncGlobal();
         this.schedule();
       },
       () => {
-        if (!this.entries.includes(entry)) return;
+        if (!this.isCurrent(entry)) return;
         entry.lookup = "failed";
         this.schedule();
         setTimeout(() => {
-          if (this.entries.includes(entry) && entry.lookup === "failed") this.lookUp(entry);
+          if (this.isCurrent(entry) && entry.lookup === "failed") this.lookUp(entry);
         }, LOOKUP_RETRY_MS);
       },
     );
   }
 
   private syncGlobal() {
-    const identities = [...new Set(this.entries.flatMap((e) => (e.found ? [e.found.identity] : [])))];
+    const identities = [...new Set([...this.entries.values()].flatMap((e) => (e.found ? [e.found.identity] : [])))];
     if (!identities.length) {
       this.globalFeed?.close();
       this.globalFeed = null;
@@ -239,7 +320,7 @@ export class Board {
 
   private onGlobal(e: FeedEvent) {
     const rows = [...(e.tables.get("user_region_state")?.values() ?? [])];
-    for (const entry of this.entries) {
+    for (const entry of this.entries.values()) {
       if (!entry.found) continue;
       const row = rows.find((r) => sameIdentity(String(r.identity), entry.found!.identity));
       if (row) entry.module = `idc-${row.region_id}`;
@@ -250,7 +331,7 @@ export class Board {
 
   private syncRegions() {
     const byModule = new Map<string, Entry[]>();
-    for (const e of this.entries) {
+    for (const e of this.entries.values()) {
       if (!e.found || !e.module) continue;
       byModule.set(e.module, [...(byModule.get(e.module) ?? []), e]);
     }
@@ -289,7 +370,7 @@ export class Board {
 
   private onRegion(module: string, e: FeedEvent) {
     const now = Date.now();
-    for (const entry of this.entries) {
+    for (const entry of this.entries.values()) {
       if (entry.module !== module || !entry.found) continue;
       const id = entry.found.entityId;
       const exp = rowsFor(e.tables, "experience_state", id)[0];
@@ -305,10 +386,10 @@ export class Board {
 
   private tick() {
     const now = Date.now();
-    for (const entry of this.entries) {
+    for (const entry of this.entries.values()) {
       if (entry.module && this.infos.get(entry.module)?.status === "live" && entry.stacks) entry.tracker.confirm(now);
     }
-    if (this.entries.length) this.schedule();
+    if (this.entries.size) this.schedule();
   }
 
   private wantTarget(module: string, target: string) {
@@ -344,45 +425,60 @@ export class Board {
     this.schedule();
   }
 
-  private activityText(entry: Entry, activity: Activity, skillId: number | null): ActivityText | null {
+  private skillIdNamed(name: string): number | null {
+    for (const s of this.descs.skills.values()) if (s.name === name) return s.id;
+    return null;
+  }
+
+  /** What a player is doing and the skill it trains. */
+  private doing(entry: Entry, activity: Activity): Doing {
     const d = this.descs;
-    const quiet = (label: string): ActivityText => ({ label, detail: "", note: null, quiet: true });
-    const noteFor = (s: number | null) => (s !== null && s !== skillId ? (d.skills.get(s)?.name ?? null) : null);
+    const enemyOf = (target: string) => {
+      const type = this.enemyTypes.get(target);
+      return type == null ? undefined : d.enemies.get(type);
+    };
+    const skillId = activitySkill(activity, {
+      craftSkill: (id) => d.crafts.get(id)?.skillId,
+      extractionSkill: (id) => d.extractions.get(id)?.skillId,
+      targetSkill: (t) => enemyOf(t)?.skillId,
+      construction: this.skillIdNamed("Construction"),
+    });
+    const shown = (label: string, detail = ""): Doing => ({ text: { label, detail, quiet: false }, skillId });
     switch (activity.kind) {
       case "idle":
-        return quiet("Idle");
+        return { text: { label: "Idle", detail: "", quiet: true }, skillId: null };
       case "build":
-        return { label: "Building", detail: "", note: null, quiet: false };
+        return shown("Building");
       case "terraform":
-        return { label: "Terraforming", detail: "", note: null, quiet: false };
+        return shown("Terraforming");
       case "craft": {
         const craft = d.crafts.get(activity.recipeId);
         if (!craft) {
           d.wantCraft(activity.recipeId);
-          return { label: "Crafting", detail: "", note: null, quiet: false };
+          return shown("Crafting");
         }
         const name = craftName(craft, d.things);
-        if (!name) return { label: "Crafting", detail: "", note: noteFor(craft.skillId), quiet: false };
-        return { ...splitVerb(name), note: noteFor(craft.skillId), quiet: false };
+        if (!name) return shown("Crafting");
+        const { label, detail } = splitVerb(name);
+        return shown(label, detail);
       }
       case "extract": {
         const e = d.extractions.get(activity.recipeId);
         if (!e) {
           d.wantExtraction(activity.recipeId);
-          return { label: "Gathering", detail: "", note: null, quiet: false };
+          return shown("Gathering");
         }
         const skill = e.skillId !== null ? d.skills.get(e.skillId)?.name : undefined;
-        return { label: skill ?? "Gathering", detail: d.resources.get(e.resourceId) ?? "", note: null, quiet: false };
+        return shown(skill ?? "Gathering", d.resources.get(e.resourceId) ?? "");
       }
       case "attack": {
         if (!this.enemyTypes.has(activity.target)) {
           if (entry.module) this.wantTarget(entry.module, activity.target);
-          return { label: "Attacking", detail: "", note: null, quiet: false };
+          return shown("Attacking");
         }
-        const type = this.enemyTypes.get(activity.target);
-        const enemy = type == null ? undefined : d.enemies.get(type);
-        if (!enemy) return { label: "Attacking", detail: "", note: null, quiet: false };
-        return { label: enemy.huntable ? "Hunting" : "Combat", detail: enemy.name, note: null, quiet: false };
+        const enemy = enemyOf(activity.target);
+        if (!enemy) return shown("Attacking");
+        return shown(enemy.huntable ? "Hunting" : "Combat", enemy.name);
       }
     }
   }
@@ -398,23 +494,47 @@ export class Board {
 
   private build(now: number): Snapshot {
     const skills = [...this.descs.skills.values()].sort((a, b) => a.id - b.id);
-    const wanted = this.selection.skill?.toLowerCase();
-    const skillId = skills.find((s) => s.name.toLowerCase() === wanted)?.id ?? null;
+    const counted = countedSkills(skills.map((s) => s.id));
     const windowMs = this.selection.windowMin * 60_000;
+    const skillName = (id: number) => this.descs.skills.get(id)?.name;
 
-    const loaded = this.entries.filter((e) => e.found && e.stacks);
-    const rows: BoardRow[] =
-      skillId === null
+    const doings = new Map<string, Doing>();
+    for (const e of this.entries.values()) {
+      if (!e.found || !e.stacks) continue;
+      doings.set(
+        e.key,
+        e.online === false
+          ? { text: { label: "Offline", detail: "", quiet: true }, skillId: null }
+          : this.doing(e, currentActivity(e.actions, now)),
+      );
+    }
+
+    const boards = this.selection.boards.map((sel, i): BoardView => {
+      const { kind, skillId, title } = boardKind(sel.skill, skills);
+      const entries = sel.players.flatMap((name) => {
+        const e = this.entries.get(name.toLowerCase());
+        return e ? [e] : [];
+      });
+      const chips = entries.map((e) => ({ key: e.key, name: e.found?.name ?? e.input, lookup: e.lookup }));
+      const total = kind === "total-xp" || kind === "total-level";
+      const ready = kind !== null && (!total || counted.length > 0);
+      const loaded = entries.filter((e) => e.found && e.stacks);
+      const rows: BoardRow[] = !ready
         ? []
         : rank(
             loaded.map((e) => {
-              const xp = e.stacks!.get(skillId) ?? 0;
-              const { level, pct } = levelProgress(xp);
-              const rate = e.tracker.rate(skillId, windowMs, now);
-              const activity =
-                e.online === false
-                  ? { label: "Offline", detail: "", note: null, quiet: true }
-                  : this.activityText(e, currentActivity(e.actions, now), skillId);
+              const stacks = e.stacks!;
+              let level: number, pct: number | null, xp: number;
+              if (total) {
+                xp = totalXp(stacks, counted);
+                level = totalLevel(stacks, counted);
+                pct = null;
+              } else {
+                xp = stacks.get(skillId!) ?? 0;
+                ({ level, pct } = levelProgress(xp));
+              }
+              const rate = total ? e.tracker.rateOf(counted, windowMs, now) : e.tracker.rate(skillId!, windowMs, now);
+              const doing = doings.get(e.key);
               return {
                 key: e.key,
                 name: e.found!.name,
@@ -424,27 +544,40 @@ export class Board {
                 xp,
                 perHour: rate.perHour,
                 measuring: rate.measuring,
-                activity,
+                activity: doing ? nowText(doing.text, doing.skillId, { total, skillId }, skillName) : null,
               };
             }),
+            kind === "total-level" ? "level" : "xp",
           );
+      return {
+        id: this.boardIds[i],
+        skill: sel.skill,
+        kind,
+        title,
+        chips,
+        rows,
+        waiting: ready
+          ? entries.filter((e) => e.lookup === "looking" || (e.found && !e.stacks)).length
+          : kind !== null
+            ? entries.length
+            : 0,
+        missing: chips.filter((c) => c.lookup === "missing").map((c) => c.name),
+      };
+    });
 
-    const infos = [...this.infos.values()];
     return {
       selection: this.selection,
       skills,
-      skillId,
-      chips: this.entries.map((e) => ({ key: e.key, name: e.found?.name ?? e.input, lookup: e.lookup })),
-      rows,
-      waiting: this.entries.filter((e) => e.lookup === "looking" || (e.found && !e.stacks)).length,
-      info: combinedInfo(infos),
+      boards,
+      players: this.entries.size,
+      info: combinedInfo([...this.infos.values()]),
     };
   }
 }
 
-let board: Board | null = null;
+let race: Race | null = null;
 
-export function getBoard(): Board {
-  board ??= new Board();
-  return board;
+export function getRace(): Race {
+  race ??= new Race();
+  return race;
 }
