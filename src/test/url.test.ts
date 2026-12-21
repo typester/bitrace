@@ -1,6 +1,6 @@
 import { decode, encode } from "@msgpack/msgpack";
 import { describe, expect, it } from "vitest";
-import { savedSelection } from "@/settings";
+import { readSettings, savedSelection } from "@/settings";
 import {
   addBoard,
   addPlayerTo,
@@ -185,8 +185,19 @@ describe("adding and removing", () => {
 
 describe("the boards kept in this browser", () => {
   it("reads them from the same token, and starts empty without one", () => {
-    expect(savedSelection({ theme: null, selection: RACE_TOKEN })).toEqual(race);
-    expect(savedSelection({ theme: null })).toEqual({ boards: [{ skill: null, players: [] }], windowMin: 10 });
-    expect(savedSelection({ theme: null, selection: "broken!" })).toEqual({ boards: [{ skill: null, players: [] }], windowMin: 10 });
+    expect(savedSelection({ selection: RACE_TOKEN })).toEqual(race);
+    expect(savedSelection({})).toEqual({ boards: [{ skill: null, players: [] }], windowMin: 10 });
+    expect(savedSelection({ selection: "broken!" })).toEqual({ boards: [{ skill: null, players: [] }], windowMin: 10 });
+  });
+
+  it("keeps the boards' layout, side by side unless wide was chosen", () => {
+    expect(readSettings({ theme: "dark", layout: "wide", selection: RACE_TOKEN })).toEqual({
+      theme: "dark",
+      layout: "wide",
+      selection: RACE_TOKEN,
+    });
+    expect(readSettings({ theme: "light" }).layout).toBe("side");
+    expect(readSettings({ layout: "grid" }).layout).toBe("side");
+    expect(readSettings(null)).toEqual({ theme: null, layout: "side" });
   });
 });

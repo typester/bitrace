@@ -1,5 +1,4 @@
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
 import { Players, RemoveBoard, SkillPicker } from "@/components/Controls";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ActivityText } from "@/data/activity";
@@ -209,19 +208,6 @@ function CompactRows({ index, view, kind, windowMin }: { index: number; view: Bo
   );
 }
 
-export function Empty({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <div
-      className={cn(
-        "rounded-[20px] border-[1.5px] border-dashed border-border px-5 py-10 text-center font-extrabold text-muted-foreground",
-        className,
-      )}
-    >
-      {children}
-    </div>
-  );
-}
-
 /** What a board says above its rows: before it has players, and before it has a skill to rank them by. */
 function notice(view: BoardView, skills: Skill[]): string | null {
   if (!view.chips.length) return "Add players by their character names to race them.";
@@ -229,29 +215,43 @@ function notice(view: BoardView, skills: Skill[]): string | null {
   return null;
 }
 
-/** The page's only board: its controls, then the wide table (three lines a player on phones). */
-export function SingleBoard({ view, skills, full, windowMin }: { view: BoardView; skills: Skill[]; full: boolean; windowMin: number }) {
+/**
+ * A board across the page's width, the only one or one under another: its skill, players and remove button above the
+ * wide table, in one card (three lines a player on phones).
+ */
+export function WideBoard({
+  index,
+  view,
+  skills,
+  full,
+  windowMin,
+  removable,
+}: {
+  index: number;
+  view: BoardView;
+  skills: Skill[];
+  full: boolean;
+  windowMin: number;
+  removable: boolean;
+}) {
   const note = notice(view, skills);
   return (
-    <>
-      <div className="flex flex-col gap-3.5 rounded-[20px] border-[1.5px] border-border bg-card p-4 shadow-[0_3px_0_var(--shade)] sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:px-5">
-        <SkillPicker index={0} skills={skills} skill={view.skill} showLabel />
-        <Players index={0} chips={view.chips} full={full} />
-      </div>
-      {!view.chips.length ? (
-        <Empty>{note}</Empty>
-      ) : (
-        <div className={card}>
-          {note ? <p className="border-b-[1.5px] border-border px-5 py-3.5 text-[14px] font-extrabold text-muted-foreground">{note}</p> : null}
-          <div className="hidden sm:block">
-            <WideRows index={0} view={view} kind={view.kind} windowMin={windowMin} />
-          </div>
-          <div className="sm:hidden">
-            <CompactRows index={0} view={view} kind={view.kind} windowMin={windowMin} />
-          </div>
+    <div className={card}>
+      <div className="flex items-start gap-3 border-b-[1.5px] border-border p-4 last:border-b-0 sm:items-center sm:px-5">
+        <div className="flex min-w-0 flex-1 flex-col gap-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6">
+          <SkillPicker index={index} skills={skills} skill={view.skill} showLabel />
+          <Players index={index} chips={view.chips} full={full} />
         </div>
-      )}
-    </>
+        {removable ? <RemoveBoard index={index} title={view.title} /> : null}
+      </div>
+      {note ? <p className="border-b-[1.5px] border-border px-5 py-4 text-[14px] font-extrabold text-muted-foreground last:border-b-0">{note}</p> : null}
+      <div className="hidden sm:block">
+        <WideRows index={index} view={view} kind={view.kind} windowMin={windowMin} />
+      </div>
+      <div className="sm:hidden">
+        <CompactRows index={index} view={view} kind={view.kind} windowMin={windowMin} />
+      </div>
+    </div>
   );
 }
 

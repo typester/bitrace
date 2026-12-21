@@ -1,5 +1,5 @@
 import { MoonIcon, SunIcon } from "lucide-react";
-import { WindowPicker } from "@/components/Controls";
+import { LayoutPicker, WindowPicker } from "@/components/Controls";
 import type { WindowMinutes } from "@/data/rate";
 import type { FeedInfo } from "@/relay/feed";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -72,7 +72,7 @@ function ThemeButton() {
   );
 }
 
-export function Header({ info, windowMin }: { info: FeedInfo; windowMin: WindowMinutes }) {
+export function Header({ info, windowMin, several }: { info: FeedInfo; windowMin: WindowMinutes; several: boolean }) {
   return (
     <header className="sticky top-0 z-10 border-b-[1.5px] border-border bg-background">
       <div className="mx-auto flex h-[60px] max-w-[1240px] items-center justify-between px-4 sm:h-[66px] sm:px-7">
@@ -87,6 +87,7 @@ export function Header({ info, windowMin }: { info: FeedInfo; windowMin: WindowM
         </div>
         <div className="flex items-center gap-2.5">
           <WindowPicker value={windowMin} className="mr-2 hidden sm:flex" />
+          {several ? <LayoutPicker className="mr-2 hidden md:inline-flex" /> : null}
           <LiveBadge info={info} />
           <ThemeButton />
         </div>
