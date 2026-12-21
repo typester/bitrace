@@ -1,8 +1,10 @@
+import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Plus, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getRace, type PlayerChip } from "@/data/board";
+import { useNameSuggestions } from "@/data/names";
 import type { Skill } from "@/data/descs";
 import { WINDOWS, type WindowMinutes } from "@/data/rate";
 import { cn } from "@/lib/utils";
@@ -95,11 +97,25 @@ function Chip({ index, chip }: { index: number; chip: PlayerChip }) {
   );
 }
 
-function AddPlayer({ index, full, compact }: { index: number; full: boolean; compact: boolean }) {
+function AddPlayer({
+  index,
+  full,
+  compact,
+  onBoard,
+}: {
+  index: number;
+  full: boolean;
+  compact: boolean;
+  onBoard: readonly string[];
+}) {
   const [text, setText] = useState("");
   const [note, setNote] = useState<string | null>(null);
-  const submit = () => {
-    const names = text.split(/[\s,]+/).filter(Boolean);
+  const [highlighted, setHighlighted] = useState<string | undefined>(undefined);
+  const popup = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLLabelElement>(null);
+  const suggestions = useNameSuggestions(text, onBoard);
+  const add = (raw: string) => {
+    const names = raw.split(/[\s,]+/).filter(Boolean);
     if (!names.length) return;
     const rejected = names.filter((n) => !getRace().addPlayer(index, n));
     setText("");
@@ -107,31 +123,67 @@ function AddPlayer({ index, full, compact }: { index: number; full: boolean; com
   };
   return (
     <div className="flex items-center gap-2">
-      <label
-        className={cn(
-          "flex h-8 items-center gap-1.5 rounded-full border-[1.5px] border-dashed border-border bg-card px-3",
-          compact ? "w-[150px]" : "w-[180px]",
-        )}
+      <Autocomplete.Root
+        items={suggestions}
+        mode="none"
+        value={text}
+        onValueChange={(value, details) => {
+          if (details.reason === "item-press") add(value);
+          else setText(value);
+        }}
+        onItemHighlighted={(value) => setHighlighted(value as string | undefined)}
       >
-        <Plus className="size-3.5 shrink-0 text-faint" strokeWidth={2.6} />
-        <input
-          value={text}
-          disabled={full}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === ",") {
-              e.preventDefault();
-              submit();
-            }
-          }}
-          onBlur={submit}
-          placeholder={full ? `${MAX_PLAYERS} players at most` : "Add a player…"}
-          spellCheck={false}
-          autoComplete="off"
-          enterKeyHint="done"
-          className="min-w-0 flex-1 bg-transparent text-[13.5px] font-extrabold text-foreground outline-none placeholder:font-bold placeholder:text-faint"
-        />
-      </label>
+        <label
+          ref={pill}
+          className={cn(
+            "flex h-8 items-center gap-1.5 rounded-full border-[1.5px] border-dashed border-border bg-card px-3",
+            compact ? "w-[150px]" : "w-[180px]",
+          )}
+        >
+          <Plus className="size-3.5 shrink-0 text-faint" strokeWidth={2.6} />
+          <Autocomplete.Input
+            // The list's hidden Dismiss button sits inside this label while open, and would name the field.
+            aria-label="Add a player"
+            disabled={full}
+            onKeyDown={(e) => {
+              // Enter on a highlighted name is the list's: it comes back as an item press.
+              if ((e.key === "Enter" && highlighted === undefined) || e.key === ",") {
+                e.preventDefault();
+                add(text);
+              }
+            }}
+            onBlur={(e) => {
+              if (!popup.current?.contains(e.relatedTarget as Node | null)) add(text);
+            }}
+            placeholder={full ? `${MAX_PLAYERS} players at most` : "Add a player…"}
+            spellCheck={false}
+            enterKeyHint="done"
+            className="min-w-0 flex-1 bg-transparent text-[13.5px] font-extrabold text-foreground outline-none placeholder:font-bold placeholder:text-faint"
+          />
+        </label>
+        {suggestions.length ? (
+          <Autocomplete.Portal>
+            <Autocomplete.Positioner anchor={pill} sideOffset={6} align="start" className="z-50">
+              <Autocomplete.Popup
+                ref={popup}
+                className="max-h-[min(var(--available-height),320px)] min-w-[max(var(--anchor-width),180px)] overflow-y-auto rounded-2xl border-[1.5px] border-border bg-card p-1 shadow-[0_4px_0_var(--shade)]"
+              >
+                <Autocomplete.List>
+                  {(name: string) => (
+                    <Autocomplete.Item
+                      key={name}
+                      value={name}
+                      className="cursor-pointer rounded-xl px-3 py-1.5 text-[13.5px] font-extrabold text-foreground outline-none select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
+                    >
+                      {name}
+                    </Autocomplete.Item>
+                  )}
+                </Autocomplete.List>
+              </Autocomplete.Popup>
+            </Autocomplete.Positioner>
+          </Autocomplete.Portal>
+        ) : null}
+      </Autocomplete.Root>
       {note ? <span className="text-[12.5px] font-bold text-faint">{note}</span> : null}
     </div>
   );
@@ -155,7 +207,7 @@ export function Players({
       {chips.map((c) => (
         <Chip key={c.key} index={index} chip={c} />
       ))}
-      <AddPlayer index={index} full={full} compact={compact} />
+      <AddPlayer index={index} full={full} compact={compact} onBoard={chips.map((c) => c.name)} />
     </div>
   );
 }
