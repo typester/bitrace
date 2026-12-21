@@ -1,5 +1,5 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { Plus, X } from "lucide-react";
+import { Columns3, Plus, Rows3, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -8,6 +8,7 @@ import { useNameSuggestions } from "@/data/names";
 import type { Skill } from "@/data/descs";
 import { WINDOWS, type WindowMinutes } from "@/data/rate";
 import { cn } from "@/lib/utils";
+import { updateSettings, useSettings, type Layout } from "@/settings";
 import { skillColor } from "@/skillColors";
 import { MAX_PLAYERS, TOTAL_LEVEL, TOTAL_XP } from "@/url";
 
@@ -218,6 +219,41 @@ export function WindowPicker({ value, className }: { value: WindowMinutes; class
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+const LAYOUTS: { value: Layout; text: string; Icon: typeof Rows3 }[] = [
+  { value: "side", text: "Side by side", Icon: Columns3 },
+  { value: "wide", text: "Wide, one under another", Icon: Rows3 },
+];
+
+/** How several boards are laid out, kept in this browser. */
+export function LayoutPicker({ className }: { className?: string }) {
+  const layout = useSettings().layout;
+  return (
+    <div role="group" aria-label="Boards" className={cn("inline-flex rounded-full border-[1.5px] border-border bg-soft p-[3px]", className)}>
+      {LAYOUTS.map(({ value, text, Icon }) => (
+        <Tooltip key={value}>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                aria-label={text}
+                aria-pressed={layout === value}
+                onClick={() => updateSettings({ layout: value })}
+                className={cn(
+                  "grid h-[28px] w-9 place-items-center rounded-full transition-colors",
+                  layout === value ? "bg-card text-foreground shadow-[0_1.5px_0_var(--shade)]" : "text-muted-foreground hover:text-foreground",
+                )}
+              />
+            }
+          >
+            <Icon className="size-4" strokeWidth={2.4} />
+          </TooltipTrigger>
+          <TooltipContent>{text}</TooltipContent>
+        </Tooltip>
+      ))}
     </div>
   );
 }

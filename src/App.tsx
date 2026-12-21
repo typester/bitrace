@@ -1,35 +1,47 @@
 import { Plus } from "lucide-react";
-import { BoardCard, SingleBoard } from "@/components/Board";
+import { BoardCard, WideBoard } from "@/components/Board";
 import { WindowPicker } from "@/components/Controls";
 import { Header } from "@/components/Header";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { getRace } from "@/data/board";
 import { useRace } from "@/data/useBoard";
+import { useSettings } from "@/settings";
 import { MAX_BOARDS, MAX_PLAYERS } from "@/url";
 
 export function App() {
   const snap = useRace();
+  const { layout } = useSettings();
   const { selection } = snap;
   const full = snap.players >= MAX_PLAYERS;
   const several = snap.boards.length > 1;
 
   return (
     <TooltipProvider>
-      <Header info={snap.info} windowMin={selection.windowMin} />
+      <Header info={snap.info} windowMin={selection.windowMin} several={several} />
       <main className="mx-auto flex max-w-[1240px] flex-col gap-4 px-4 pt-5 pb-7 sm:px-7 sm:pt-7">
         <WindowPicker value={selection.windowMin} className="sm:hidden" />
         {snap.info.status === "offline" ? (
           <p className="-mt-1 px-1 text-[13px] font-extrabold text-bad">The relays aren't answering. Trying again…</p>
         ) : null}
 
-        {several ? (
+        {several && layout === "side" ? (
           <div className="boards">
             {snap.boards.map((b, i) => (
               <BoardCard key={b.id} index={i} view={b} skills={snap.skills} full={full} windowMin={selection.windowMin} />
             ))}
           </div>
         ) : (
-          <SingleBoard view={snap.boards[0]} skills={snap.skills} full={full} windowMin={selection.windowMin} />
+          snap.boards.map((b, i) => (
+            <WideBoard
+              key={b.id}
+              index={i}
+              view={b}
+              skills={snap.skills}
+              full={full}
+              windowMin={selection.windowMin}
+              removable={several}
+            />
+          ))
         )}
 
         {snap.boards.length < MAX_BOARDS ? (

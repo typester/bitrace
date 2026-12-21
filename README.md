@@ -2,7 +2,7 @@
 
 A live skill race for BitCraft Online: pick a skill, Total XP or Total level and a few players, and watch their
 levels, XP, the gap to the player above and the XP each is gaining an hour, with what each is doing now. Several
-boards fit side by side.
+boards fit side by side, or wide, one under another.
 
 Open it at https://bitrace.pages.dev.
 
