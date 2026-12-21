@@ -65,38 +65,6 @@ export function SkillPicker({
   );
 }
 
-function Chip({ index, chip }: { index: number; chip: PlayerChip }) {
-  const remove = (
-    <button
-      type="button"
-      aria-label={`Remove ${chip.name}`}
-      onClick={() => getRace().removePlayer(index, chip.key)}
-      className="grid size-[18px] place-items-center rounded-full opacity-60 transition-opacity hover:opacity-100"
-    >
-      <X className="size-3" strokeWidth={3} />
-    </button>
-  );
-  const tone =
-    chip.lookup === "missing" || chip.lookup === "failed"
-      ? "bg-bad-soft text-bad"
-      : chip.lookup === "looking"
-        ? "bg-soft text-muted-foreground"
-        : "bg-accent text-accent-foreground";
-  const body = (
-    <span className={cn("inline-flex h-8 items-center gap-1.5 rounded-full pr-2 pl-3 text-[13.5px] font-extrabold", tone)}>
-      {chip.name}
-      {remove}
-    </span>
-  );
-  if (chip.lookup !== "missing" && chip.lookup !== "failed") return body;
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="inline-flex" />}>{body}</TooltipTrigger>
-      <TooltipContent>{chip.lookup === "missing" ? `No player named ${chip.name}` : "Lookup failed, trying again"}</TooltipContent>
-    </Tooltip>
-  );
-}
-
 function AddPlayer({
   index,
   full,
@@ -189,7 +157,7 @@ function AddPlayer({
   );
 }
 
-/** A board's players: the chips and the field to add one. */
+/** The field to add a player to a board; the board's rows are its players. */
 export function Players({
   index,
   chips,
@@ -204,9 +172,6 @@ export function Players({
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
       {compact ? null : <span className={cn(label, "mr-0.5")}>Players</span>}
-      {chips.map((c) => (
-        <Chip key={c.key} index={index} chip={c} />
-      ))}
       <AddPlayer index={index} full={full} compact={compact} onBoard={chips.map((c) => c.name)} />
     </div>
   );

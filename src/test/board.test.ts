@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardKind, combinedInfo, rank } from "@/data/board";
+import { boardKind, combinedInfo, rank, unrankedOf, type PlayerChip } from "@/data/board";
 import { TOTAL_LEVEL, TOTAL_XP } from "@/url";
 
 describe("the ranking", () => {
@@ -59,5 +59,39 @@ describe("the ranking", () => {
     expect(combinedInfo([live, down, live])).toEqual(down);
     expect(combinedInfo([live]).status).toBe("live");
     expect(combinedInfo([]).status).toBe("live");
+  });
+});
+
+describe("the players a board can't rank", () => {
+  const chips: PlayerChip[] = [
+    { key: "kaplosion", name: "Kaplosion", lookup: "found" },
+    { key: "zzqxwv", name: "zzqxwv", lookup: "missing" },
+    { key: "rester", name: "rester", lookup: "looking" },
+    { key: "typester", name: "typester", lookup: "found" },
+    { key: "ques", name: "Ques", lookup: "failed" },
+  ];
+
+  it("lists those not among the rows, still to come first and names not found last", () => {
+    expect(unrankedOf(chips, new Set(["kaplosion"]), true)).toEqual([
+      { key: "rester", name: "rester", state: "waiting" },
+      { key: "typester", name: "typester", state: "waiting" },
+      { key: "ques", name: "Ques", state: "waiting" },
+      { key: "zzqxwv", name: "zzqxwv", state: "missing" },
+    ]);
+  });
+
+  it("names every player on a board without a skill, so they stay in sight", () => {
+    expect(unrankedOf(chips, new Set(), false).map((u) => [u.name, u.state])).toEqual([
+      ["Kaplosion", "unranked"],
+      ["rester", "unranked"],
+      ["typester", "unranked"],
+      ["Ques", "unranked"],
+      ["zzqxwv", "missing"],
+    ]);
+  });
+
+  it("has nothing to add once every player is a row", () => {
+    expect(unrankedOf(chips.slice(0, 1), new Set(["kaplosion"]), true)).toEqual([]);
+    expect(unrankedOf([], new Set(), true)).toEqual([]);
   });
 });
