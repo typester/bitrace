@@ -91,9 +91,30 @@ export interface BoardView {
   title: string | null;
   chips: PlayerChip[];
   rows: BoardRow[];
-  /** Players found whose skills have not come yet. */
-  waiting: number;
-  missing: string[];
+  /** The board's players that are not rows, after them. */
+  unranked: Unranked[];
+}
+
+/**
+ * A player the board can't rank: one whose name or data has not come yet, one on a board without a skill to rank by,
+ * or a name no player has.
+ */
+export interface Unranked {
+  key: string;
+  name: string;
+  state: "waiting" | "unranked" | "missing";
+}
+
+/** The players that are not among the rows, in the board's order: those still to come first, names not found last. */
+export function unrankedOf(chips: readonly PlayerChip[], rowKeys: ReadonlySet<string>, ranking: boolean): Unranked[] {
+  const pending: Unranked[] = [];
+  const missing: Unranked[] = [];
+  for (const c of chips) {
+    if (rowKeys.has(c.key)) continue;
+    if (c.lookup === "missing") missing.push({ key: c.key, name: c.name, state: "missing" });
+    else pending.push({ key: c.key, name: c.name, state: ranking ? "waiting" : "unranked" });
+  }
+  return [...pending, ...missing];
 }
 
 export interface Snapshot {
@@ -558,12 +579,7 @@ export class Race {
         title,
         chips,
         rows,
-        waiting: ready
-          ? entries.filter((e) => e.lookup === "looking" || (e.found && !e.stacks)).length
-          : kind !== null
-            ? entries.length
-            : 0,
-        missing: chips.filter((c) => c.lookup === "missing").map((c) => c.name),
+        unranked: unrankedOf(chips, new Set(rows.map((r) => r.key)), kind !== null),
       };
     });
 
