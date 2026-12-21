@@ -5,7 +5,7 @@ import { Header } from "@/components/Header";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { getRace } from "@/data/board";
 import { useRace } from "@/data/useBoard";
-import { MAX_PLAYERS } from "@/url";
+import { MAX_BOARDS, MAX_PLAYERS } from "@/url";
 
 export function App() {
   const snap = useRace();
@@ -32,14 +32,16 @@ export function App() {
           <SingleBoard view={snap.boards[0]} skills={snap.skills} full={full} windowMin={selection.windowMin} />
         )}
 
-        <button
-          type="button"
-          onClick={() => getRace().addBoard()}
-          className="flex h-14 items-center justify-center gap-2 rounded-[20px] border-[1.5px] border-dashed border-border font-extrabold text-muted-foreground transition-colors hover:border-faint hover:text-foreground"
-        >
-          <Plus className="size-4" strokeWidth={2.6} />
-          Add a board
-        </button>
+        {snap.boards.length < MAX_BOARDS ? (
+          <button
+            type="button"
+            onClick={() => getRace().addBoard()}
+            className="flex h-14 items-center justify-center gap-2 rounded-[20px] border-[1.5px] border-dashed border-border font-extrabold text-muted-foreground transition-colors hover:border-faint hover:text-foreground"
+          >
+            <Plus className="size-4" strokeWidth={2.6} />
+            Add a board
+          </button>
+        ) : null}
 
         <p className="px-1 text-[12.5px] font-bold text-faint">
           Behind: what each trails the player above by, in XP (in levels on a Total level board). XP/h: what each gained in

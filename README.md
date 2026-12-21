@@ -11,8 +11,8 @@ Not affiliated with or endorsed by Clockwork Labs.
 ## Use it
 
 - Pick a skill, then add players by their character names. **Add a board** for another skill or other players; up
-  to 30 different players in all. The boards are kept in the address, so a link or a bookmark opens the same race;
-  without one, the page opens on your last boards.
+  to 12 boards and 30 different players in all. The boards are kept in the address, so a link or a bookmark opens
+  the same race; without one, the page opens on your last boards.
 - **Total XP** and **Total level** count every skill but Hexite Gathering, as bitjita's leaderboard does.
 - **XP/h** is what each player gained in the last 5, 10 or 30 minutes while the page was open, as an hourly rate.
   Until the page has been open that long, it is counted over the time so far and marked with `*`.

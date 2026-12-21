@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { boardKind, combinedInfo, rank } from "@/data/board";
+import { TOTAL_LEVEL, TOTAL_XP } from "@/url";
 
 describe("the ranking", () => {
   it("puts the most XP first, each with the XP to the one above", () => {
@@ -44,10 +45,11 @@ describe("the ranking", () => {
 
   it("tells a board's kind from what was picked", () => {
     const skills = [{ id: 9, name: "Hunting" }, { id: 8, name: "Leatherworking" }];
-    expect(boardKind("hunting", skills)).toEqual({ kind: "skill", skillId: 9, title: "Hunting" });
-    expect(boardKind("total-xp", skills)).toEqual({ kind: "total-xp", skillId: null, title: "Total XP" });
-    expect(boardKind("total-level", skills)).toEqual({ kind: "total-level", skillId: null, title: "Total level" });
-    expect(boardKind("Fletching", skills).kind).toBeNull();
+    expect(boardKind(9, skills)).toEqual({ kind: "skill", skillId: 9, title: "Hunting" });
+    expect(boardKind(TOTAL_XP, skills)).toEqual({ kind: "total-xp", skillId: null, title: "Total XP" });
+    expect(boardKind(TOTAL_LEVEL, skills)).toEqual({ kind: "total-level", skillId: null, title: "Total level" });
+    expect(boardKind(99, skills).kind).toBeNull();
+    expect(boardKind(9, []).kind).toBeNull();
     expect(boardKind(null, skills).kind).toBeNull();
   });
 

@@ -13,10 +13,11 @@ import {
   addBoard,
   addPlayerTo,
   allPlayers,
-  parseSearch,
+  encodeSelection,
   removeBoard,
   removePlayerFrom,
   searchOf,
+  selectionOf,
   setBoardSkill,
   TOTAL_LEVEL,
   TOTAL_XP,
@@ -83,8 +84,8 @@ export interface BoardRow {
 
 export interface BoardView {
   id: number;
-  /** As picked: a skill's name, TOTAL_XP or TOTAL_LEVEL. */
-  skill: string | null;
+  /** As picked: a skill's id, TOTAL_XP or TOTAL_LEVEL. */
+  skill: number | null;
   /** null until a skill is picked and known. */
   kind: BoardKind | null;
   title: string | null;
@@ -135,11 +136,11 @@ export function levelProgress(xp: number): { level: number; pct: number } {
   return { level, pct: hi > lo ? Math.min(1, Math.max(0, (xp - lo) / (hi - lo))) : 1 };
 }
 
-/** What a board ranks by, from what was picked. */
-export function boardKind(skill: string | null, skills: Skill[]): { kind: BoardKind | null; skillId: number | null; title: string | null } {
+/** What a board ranks by, from what was picked; a skill counts once the game data knows it. */
+export function boardKind(skill: number | null, skills: Skill[]): { kind: BoardKind | null; skillId: number | null; title: string | null } {
   if (skill === TOTAL_XP) return { kind: "total-xp", skillId: null, title: "Total XP" };
   if (skill === TOTAL_LEVEL) return { kind: "total-level", skillId: null, title: "Total level" };
-  const found = skills.find((s) => s.name.toLowerCase() === skill?.toLowerCase());
+  const found = skills.find((s) => s.id === skill);
   return found ? { kind: "skill", skillId: found.id, title: found.name } : { kind: null, skillId: null, title: null };
 }
 
@@ -179,7 +180,7 @@ export class Race {
   private rebuildTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    this.selection = parseSearch(location.search) ?? savedSelection();
+    this.selection = selectionOf(location.search) ?? savedSelection();
     this.boardIds = this.selection.boards.map(() => this.nextBoardId++);
     this.descs = new Descs(() => this.schedule());
     this.persist();
@@ -199,13 +200,15 @@ export class Race {
     this.update({ ...this.selection, windowMin });
   }
 
-  setSkill(index: number, name: string) {
-    this.update(setBoardSkill(this.selection, index, name));
+  setSkill(index: number, skill: number) {
+    this.update(setBoardSkill(this.selection, index, skill));
   }
 
   addBoard() {
+    const next = addBoard(this.selection);
+    if (!next) return;
     this.boardIds.push(this.nextBoardId++);
-    this.update(addBoard(this.selection));
+    this.update(next);
   }
 
   removeBoard(index: number) {
@@ -234,8 +237,7 @@ export class Race {
   }
 
   private persist() {
-    const { boards, windowMin } = this.selection;
-    updateSettings({ boards, windowMin, skill: undefined, players: undefined });
+    updateSettings({ selection: encodeSelection(this.selection) || undefined });
     const url = `${location.pathname}${searchOf(this.selection)}${location.hash}`;
     if (url !== `${location.pathname}${location.search}${location.hash}`) history.replaceState(null, "", url);
   }

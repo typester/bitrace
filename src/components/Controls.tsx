@@ -12,8 +12,8 @@ import { MAX_PLAYERS, TOTAL_LEVEL, TOTAL_XP } from "@/url";
 export const label = "text-[11.5px] font-black tracking-[0.06em] text-faint uppercase";
 
 const TOTALS = [
-  { value: TOTAL_XP, label: "Total XP" },
-  { value: TOTAL_LEVEL, label: "Total level" },
+  { value: String(TOTAL_XP), label: "Total XP" },
+  { value: String(TOTAL_LEVEL), label: "Total level" },
 ];
 
 function Swatch({ color }: { color: string }) {
@@ -28,17 +28,17 @@ export function SkillPicker({
 }: {
   index: number;
   skills: Skill[];
-  skill: string | null;
+  skill: number | null;
   showLabel?: boolean;
 }) {
-  const items = [...TOTALS, ...skills.map((s) => ({ value: s.name, label: s.name }))];
-  const value =
-    TOTALS.find((t) => t.value === skill)?.value ?? skills.find((s) => s.name.toLowerCase() === skill?.toLowerCase())?.name ?? null;
+  // Base UI's Select keys its items by string: the ids go through it as text.
+  const items = [...TOTALS, ...skills.map((s) => ({ value: String(s.id), label: s.name }))];
+  const value = skill === null ? null : (items.find((i) => i.value === String(skill))?.value ?? null);
   const title = items.find((i) => i.value === value)?.label ?? null;
   return (
     <div className="flex items-center gap-2.5">
       {showLabel ? <span className={label}>Skill</span> : null}
-      <Select value={value} items={items} onValueChange={(v) => v && getRace().setSkill(index, String(v))}>
+      <Select value={value} items={items} onValueChange={(v) => v && getRace().setSkill(index, Number(v))}>
         <SelectTrigger className="h-10 min-w-[150px] rounded-full border-[1.5px] border-border bg-soft px-[15px] font-extrabold text-foreground data-[size=default]:h-10">
           {title ? <Swatch color={skillColor(title)} /> : null}
           <SelectValue placeholder={skills.length ? "Pick a skill" : "Loading…"} />
@@ -52,7 +52,7 @@ export function SkillPicker({
           ))}
           <SelectSeparator />
           {skills.map((s) => (
-            <SelectItem key={s.id} value={s.name} className="rounded-xl font-bold">
+            <SelectItem key={s.id} value={String(s.id)} className="rounded-xl font-bold">
               <Swatch color={skillColor(s.name)} />
               {s.name}
             </SelectItem>
