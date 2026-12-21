@@ -1,0 +1,36 @@
+# BitRace
+
+A live skill race for BitCraft Online: pick a skill and a few players, and watch their levels, XP, the gap to the
+player above and the XP each is gaining an hour, with what each is doing now.
+
+Open it at https://bitrace.pages.dev.
+
+Not affiliated with or endorsed by Clockwork Labs.
+
+## Use it
+
+- Pick a skill, then add players by their character names. The selection is kept in the address, so a link or a
+  bookmark opens the same race; without one, the page opens on your last selection.
+- **XP/h** is what each player gained in the last 5, 10 or 30 minutes while the page was open, as an hourly rate.
+  Until the page has been open that long, it is counted over the time so far and marked with `*`.
+- **Behind** is the XP to the player above. **Now** is the player's current action: a craft, gathering, hunting or
+  combat with its target, or Idle and Offline.
+
+## How it works
+
+The page reads the game's public tables straight from the community relays (relay.bitcraftsync.app, then
+relay.bitjita.com) over WebSocket, so it needs no server of its own. It follows each player in the region their
+character is in, and counts the XP they gain while it is open; nothing is stored anywhere but in your browser.
+
+## Run it
+
+```sh
+npm install
+npm run dev
+```
+
+`npm test` runs the unit tests; `npm run build` builds `dist/`.
+
+## Credits
+
+Game data through the community relays bitcraftsync and bitjita.

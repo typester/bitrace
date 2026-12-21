@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { actionRowOf, currentActivity, RECENT_MS, splitVerb } from "@/data/activity";
+import { craftName, type Craft } from "@/data/descs";
+
+const NOW = 1_797_858_100_000;
+const TARGET = "504403159992812606";
+
+// player_action_state rows as decoded from the relays (bitjita spells the enums as the game does, bitcraftsync in
+// camelCase): one per layer.
+const base = (type: string, recipe: number | null, ago: number) => ({
+  entity_id: "1", layer: "Base", action_type: type, recipe_id: recipe, target: null, start_time: NOW - ago, duration: 1600,
+});
+const upper = (type: string, target: string | null, ago: number) => ({
+  entity_id: "1", layer: "upperBody", action_type: type, recipe_id: 17, target, start_time: NOW - ago, duration: 349,
+});
+
+describe("what a player is doing", () => {
+  it("takes the latest recent action of either layer", () => {
+    const rows = [base("Craft", 411871375, 2_000), upper("None", null, 600_000)].map(actionRowOf);
+    expect(currentActivity(rows, NOW)).toEqual({ kind: "craft", recipeId: 411871375 });
+    const hunting = [base("None", null, 300_000), upper("attack", TARGET, 1_000)].map(actionRowOf);
+    expect(currentActivity(hunting, NOW)).toEqual({ kind: "attack", target: TARGET });
+  });
+
+  it("keeps an attack on between shots, when its row says None", () => {
+    const rows = [base("None", null, 300_000), upper("None", TARGET, 30_000)].map(actionRowOf);
+    expect(currentActivity(rows, NOW)).toEqual({ kind: "attack", target: TARGET });
+  });
+
+  it("reads gathering, building and terraforming, and idle once the last action is old", () => {
+    expect(currentActivity([actionRowOf(base("extract", 7, 1000))], NOW)).toEqual({ kind: "extract", recipeId: 7 });
+    expect(currentActivity([actionRowOf(base("Build", 3, 1000))], NOW)).toEqual({ kind: "build" });
+    expect(currentActivity([actionRowOf(base("terraform", 12, 1000))], NOW)).toEqual({ kind: "terraform" });
+    expect(currentActivity([actionRowOf(base("Craft", 5, RECENT_MS + 1))], NOW)).toEqual({ kind: "idle" });
+    expect(currentActivity([], NOW)).toEqual({ kind: "idle" });
+  });
+
+  it("names a craft from its pattern and splits off the verb", () => {
+    const things = new Map([["Cargo:1", "Ornate Animal Output"], ["Item:2", "Ornate Raw Pelt"], ["Item:3", "Ornate Cleaned Pelt"]]);
+    const harvest: Craft = { pattern: "Harvest {0}", out: { kind: "Cargo", id: 1 }, in: null, skillId: 9 };
+    const clean: Craft = { pattern: "Clean {1} into {0}", out: { kind: "Item", id: 3 }, in: { kind: "Item", id: 2 }, skillId: 12 };
+    expect(craftName(harvest, things)).toBe("Harvest Ornate Animal Output");
+    expect(craftName(clean, things)).toBe("Clean Ornate Raw Pelt into Ornate Cleaned Pelt");
+    expect(craftName({ ...harvest, out: { kind: "Cargo", id: 99 } }, things)).toBeNull();
+    expect(splitVerb("Harvest Ornate Animal Output")).toEqual({ label: "Harvest", detail: "Ornate Animal Output" });
+    expect(splitVerb("Idle")).toEqual({ label: "Idle", detail: "" });
+  });
+});
