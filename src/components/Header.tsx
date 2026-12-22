@@ -87,7 +87,7 @@ export function Header({ info, windowMin, several }: { info: FeedInfo; windowMin
         </div>
         <div className="flex items-center gap-2.5">
           <WindowPicker value={windowMin} className="mr-2 hidden sm:flex" />
-          {several ? <LayoutPicker className="mr-2 hidden md:inline-flex" /> : null}
+          {several ? <LayoutPicker className="mr-2 hidden min-[880px]:inline-flex" /> : null}
           <LiveBadge info={info} />
           <ThemeButton />
         </div>
