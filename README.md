@@ -4,7 +4,9 @@ A live skill race for BitCraft Online: pick a skill, Total XP or Total level and
 levels, XP, the gap to the player above and the XP each is gaining an hour, with what each is doing now. Several
 boards fit side by side, or wide, one under another.
 
-Open it at https://bitrace.pages.dev.
+**BitRace is now part of [BitDeck](https://bitdeck.typester.dev/race)**
+([typester/bitdeck](https://github.com/typester/bitdeck)), with a map beside it. https://bitrace.pages.dev sends you on
+to the same race there. This repository is no longer worked on.
 
 Not affiliated with or endorsed by Clockwork Labs.
 

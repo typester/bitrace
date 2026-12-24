@@ -3,27 +3,23 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="A live skill race for BitCraft Online: pick a skill and players, and watch their XP, levels and XP an hour." />
-    <meta name="theme-color" content="#faf6ef" />
+    <title>BitRace is now part of BitDeck</title>
+    <link rel="canonical" href="https://bitdeck.typester.dev/race" />
     <script>
-      // The visitor's colours (src/theme.ts), or the system's, set before the first paint.
+      // On to the same race: the boards in the address, or those last open in this browser.
       (function () {
-        var theme;
-        try {
-          theme = (JSON.parse(localStorage.getItem("settings:v1") || "null") || {}).theme;
-        } catch (e) {}
-        if (theme !== "light" && theme !== "dark") {
-          theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        var to = "https://bitdeck.typester.dev/race";
+        var token = new URLSearchParams(location.search).get("s");
+        if (!token) {
+          try {
+            token = JSON.parse(localStorage.getItem("settings:v1") || "null").selection;
+          } catch (e) {}
         }
-        document.documentElement.dataset.theme = theme;
-        if (theme === "dark") document.querySelector('meta[name="theme-color"]').setAttribute("content", "#1b1922");
+        location.replace(to + (token ? "?s=" + encodeURIComponent(token) : ""));
       })();
     </script>
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <title>BitRace</title>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <p>BitRace is now part of <a href="https://bitdeck.typester.dev/race">BitDeck</a>.</p>
   </body>
 </html>
